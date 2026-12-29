@@ -1584,6 +1584,9 @@ class EverestSide:
             self._clear_start_watch(clear_err=True)
             log("everest: dock")
         elif action == "spot":
+            if self._last_wmode != 0:
+                self._send(sock, EP.CMD_NORMAL_CLEAN_REQ, EP.encode_clean_ctrl(0, 0))
+                time.sleep(0.5)
             self._last_clean = ("normal", 3)
             self._send(sock, EP.CMD_NORMAL_CLEAN_REQ, EP.encode_clean_ctrl(3, 1))
             self._arm_start_watch("spot")
@@ -1596,6 +1599,9 @@ class EverestSide:
             if not rooms:
                 log("everest: room_clean with no rooms")
                 return
+            if self._last_wmode != 0:
+                self._send(sock, EP.CMD_NORMAL_CLEAN_REQ, EP.encode_clean_ctrl(0, 0))
+                time.sleep(0.5)
             ev_rooms = EP.dp_rooms_to_everest(rooms)
             self._last_clean = ("rich", 7)
             self._send(sock, EP.CMD_RICH_CLEAN_REQ, EP.encode_clean_ctrl(7, 1, room_ids=ev_rooms))
@@ -1611,6 +1617,10 @@ class EverestSide:
             except (KeyError, ValueError, TypeError) as e:
                 log("everest: %s rejected — %s (%r)" % (action, e, spec))
                 return
+            # Exit any active/paused clean first; otherwise cmd=5 type=6 ctrl=1 resumes the old paused zone
+            if self._last_wmode != 0:
+                self._send(sock, EP.CMD_NORMAL_CLEAN_REQ, EP.encode_clean_ctrl(0, 0))
+                time.sleep(0.5)
             if times > 1:
                 self._send(sock, EP.CMD_SET_USER_CFG_REQ, EP.encode_user_config(repeat_clean=times))
             self._send(sock, EP.CMD_SET_AREA_REQ, EP.encode_set_areas([quad], map_id=0))

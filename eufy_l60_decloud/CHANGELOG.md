@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.3
+
+- Stop any active/paused clean before starting a new `zone_clean`, `goto`, `room_clean`, or `spot` command so `everest-server` enters the new target instead of resuming the previous paused zone.
+
 ## 1.1.2
 
 - Fixed HA App `bashio` Supervisor API access (`#!/usr/bin/with-contenv bashio` + `hassio_api: true`).
