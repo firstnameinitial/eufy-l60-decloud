@@ -1115,10 +1115,11 @@ class L60VacuumCard extends HTMLElement {
     }
 
     this._zones().forEach((z, i) => {
-      if (!edit && (z.when === "off" || (z.when === "away" && !this._away()))) return; // not in force now
-      const r = rect(z), on = edit && i === this._zi, [line, fill] = ZONE[z.when];
+      if (!edit && z.when === "off") return; // switched off
+      const inactive = !edit && z.when === "away" && !this._away();
+      const r = rect(z), on = edit && i === this._zi, [line, fill] = inactive ? ZONE.off : ZONE[z.when];
       ctx.fillStyle = fill; ctx.fillRect(...r);
-      ctx.lineWidth = on ? 3 : 1.8; ctx.strokeStyle = line; ctx.setLineDash(z.when === "always" || on ? [] : [5, 4]); ctx.strokeRect(...r); ctx.setLineDash([]);
+      ctx.lineWidth = on ? 3 : (inactive ? 1.4 : 1.8); ctx.strokeStyle = line; ctx.setLineDash(z.when === "always" || on ? [] : [5, 4]); ctx.strokeRect(...r); ctx.setLineDash([]);
       if (on) grips(z);
     });
 
