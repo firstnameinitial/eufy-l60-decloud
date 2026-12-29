@@ -1,0 +1,7 @@
+#!/bin/sh
+# Minimal sleep stub replacing vendor /oem/bin/cloud_cli inside the writable
+# /userdata/debug_dir/oem overlay so /oem/bin/Monitor never crash-loops it.
+trap "exit 0" TERM INT
+while true; do
+    sleep 3600
+done

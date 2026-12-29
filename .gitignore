@@ -1,0 +1,30 @@
+# Secrets & runtime state
+config.env
+*.log
+*.log.*
+*.lock
+*.pid
+*.bak*
+__pycache__/
+*.pyc
+*.pyo
+
+# Compiled device binaries
+device/everest_relay.host
+device/everest_relay.armv7
+
+# Local test / map outputs
+*.ebag
+*.ebag.zst
+vacuum_map*.png
+vacuum_map*.json
+vac_*.json
+faults.json
+nogo.json
+link.json
+manual_hotspots.json
+R*.json
+*_everest.json
+*.info1
+*.plan
+*.pkl
