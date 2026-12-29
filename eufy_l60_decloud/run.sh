@@ -1,4 +1,4 @@
-#!/usr/bin/env bashio
+#!/usr/bin/with-contenv bashio
 set -euo pipefail
 
 L60_HOST="$(bashio::config 'l60_host')"

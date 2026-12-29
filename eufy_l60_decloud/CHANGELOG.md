@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.2
+
+- Fixed HA App `bashio` Supervisor API access (`#!/usr/bin/with-contenv bashio` + `hassio_api: true`).
+
 ## 1.1.1
 
 - Added automatic one-time migration of standalone `/config/l60/*.json` state files into `/data`.
