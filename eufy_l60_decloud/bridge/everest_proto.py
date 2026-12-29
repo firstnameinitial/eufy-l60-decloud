@@ -39,6 +39,7 @@ CMD_CLEAN_RESULT_IND   = 82
 CMD_SET_USER_CFG_REQ   = 200   # DeviceCleanConfig (fan, boostiq, volume, repeat)
 CMD_SET_USER_CFG_RSP   = 201
 CMD_SEEK_LOC_REQ       = 214   # locate beep
+CMD_SEEK_LOC_RSP       = 215
 CMD_WORK_STATUS_NOTIFY = 400   # DeviceMapIDWorkStatusInfo (every 5s!)
 CMD_NOTICE_NOTIFY      = 408
 CMD_GET_CONSUM_REQ     = 504   # request consumables
@@ -67,8 +68,8 @@ WORK_MODES = {
     31: "paused",
     33: "returning",
     35: "paused",
-    36: "returning",
-    37: "cleaning",
+    36: "cleaning",          # CAppMoppingState (global auto clean)
+    37: "paused",            # global auto clean paused
     49: "paused",
 }
 
@@ -118,7 +119,6 @@ EVEREST_FAULT_TO_EUFY = {
     700:  (5112, "IR_ABNORMAL", False),
     2003: (5015, "LOW_BATTERY_NO_SCHEDULE", False),
     2012: (7050, "CANNOT_REACH", True),
-    2103: (76,   "CANNOT_RECHARGE_IN_BASE", True),
     3000: (5110, "WIFI_ABNORMAL", False),
 }
 
@@ -298,8 +298,8 @@ def decode_work_status(payload):
 
     fault_code = f.get(7, 0)
     fault_type = f.get(6, 0)
-    # 21xx codes are operational status EXCEPT 2103 (CANNOT_RECHARGE_IN_BASE)
-    real_fault = fault_code if (fault_code and (fault_code == 2103 or not (2100 <= fault_code <= 2199))) else 0
+    # 21xx codes are operational status (2103=charging, 2104=returning, 2105=full, 2108=relocating, 2110=starting)
+    real_fault = fault_code if (fault_code and not (2100 <= fault_code <= 2199)) else 0
     eufy_code, fault_name, fault_is_prompt = fault_to_eufy(real_fault) if real_fault else (0, "EXCEPTION_NONE", False)
 
     blower = f.get(8)
@@ -345,13 +345,26 @@ def decode_work_status(payload):
 
 
 def decode_poses(payload):
-    """Decode cmd 80 (DeviceHistoryPoseInfo or DeviceCurrentPoseInfo) -> list of {x,y,phi} (map m/rad).
-    cmd 80 from everest-server (handleMapidPushPosttionNotify) is DeviceHistoryPoseInfo:
-      field 1: uint32 pose_id
-      field 2: repeated DevicePoseDataInfo { float x=1; float y=2; float phi=3; }
-    Falls back to DeviceCurrentPoseInfo (top-level float 3=x, 4=y, 5=phi) if no field 2.
+    """Decode cmd 80 (handleMapidPushPosttionNotify) -> list of {x,y,phi} (map m/rad).
+
+    Live everest-server sends a packed 21-byte binary struct (or concatenated 21-byte
+    structs): <IIBfff = (map_id:u32, pose_id:u32, kind:u8, x:f32, y:f32, phi:f32).
+    Falls back to protobuf DeviceHistoryPoseInfo / DeviceCurrentPoseInfo if payload
+    does not match the 21-byte binary layout.
     """
     pts = []
+    if len(payload) >= 21 and len(payload) % 21 == 0:
+        bin_pts = []
+        valid = True
+        for off in range(0, len(payload), 21):
+            map_id, pose_id, kind, px, py, phi = struct.unpack_from("<IIBfff", payload, off)
+            if not (px == px and py == py and phi == phi and abs(px) < 200.0 and abs(py) < 200.0 and abs(phi) < 100.0):
+                valid = False
+                break
+            bin_pts.append({"x": px, "y": py, "phi": phi, "pose_id": pose_id, "kind": kind, "map_id": map_id})
+        if valid and bin_pts:
+            return bin_pts
+
     cur = {}
     for num, wt, val in pb_decode(payload):
         if num == 2 and wt == 2:
@@ -512,6 +525,14 @@ def _selftest():
     assert abs(pose["x"] - 1.25) < 1e-4 and abs(pose["y"] - 0.5) < 1e-4, pose
     poses = decode_poses(got[2][3])
     assert len(poses) == 1 and abs(poses[0]["x"] - (-2.5)) < 1e-4 and abs(poses[0]["y"] - (-3.25)) < 1e-4, poses
+    # Real 21-byte binary cmd=80 pose frame from everest-server
+    bin_pose = decode_poses(bytes.fromhex("000000005d0000000006dd12be3e486c3cf2f79cba"))
+    assert len(bin_pose) == 1 and bin_pose[0]["pose_id"] == 93 and abs(bin_pose[0]["x"] - (-0.14342)) < 1e-3 and abs(bin_pose[0]["y"] - 0.01442) < 1e-3, bin_pose
+    # Mode 36 is global auto clean (not returning); fault 2103 is charging status (not error)
+    ws_chg = decode_work_status(pb_u32(3, 0) + pb_u32(4, 199) + pb_u32(5, 1) + pb_u32(7, 2103))
+    assert ws_chg["state"] == "charging" and ws_chg["real_fault"] == 0, ws_chg
+    ws_auto = decode_work_status(pb_u32(3, 36) + pb_u32(4, 200) + pb_u32(5, 0) + pb_u32(7, 0))
+    assert ws_auto["state"] == "cleaning", ws_auto
     # 2. Encoders
     zc = encode_set_areas([[(1.0, 1.0), (3.0, 1.0), (3.0, 3.0), (1.0, 3.0)]], map_id=0)
     assert len(zc) > 40

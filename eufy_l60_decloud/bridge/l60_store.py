@@ -42,6 +42,9 @@ class Store:
     def __init__(self, data_dir, www_dir, log=print, mirror=True):
         self.dir = data_dir
         self.www = www_dir
+        os.makedirs(self.dir, exist_ok=True)
+        if self.www:
+            os.makedirs(self.www, exist_ok=True)
         self.log = log
         self.lock = threading.Lock()
         self.faults = self._load("faults.json", [])

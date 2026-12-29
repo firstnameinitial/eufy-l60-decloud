@@ -2,7 +2,7 @@
 
 ## Background: what `.ebag` files are
 
-On stock firmware, vendor `cloud_cli` (`debug_svc.recorder`) writes rolling ~4-hour black-box recordings to `/userdata/system/record/<mac>/bags/R0000NN_<start>~<end>.ebag` (`eros.bag` v1). They carry the robot's true map-frame track, clean records, status transitions, and device faults — which `bridge/l60_bag.py` decodes into:
+On stock firmware, vendor `cloud_cli` (`debug_svc.recorder`) writes rolling ~4-hour black-box recordings to `/userdata/system/record/<mac>/bags/R0000NN_<start>~<end>.ebag` (`eros.bag` v1). They carry the robot's true map-frame track, clean records, status transitions, and device faults — which `eufy_l60_decloud/bridge/l60_bag.py` decodes into:
 
 - `vac_cleans.json` — historical clean list and simplified paths for the map card.
 - `vac_hotspots.json` — clustered struggle hotspots (motion stalls, heading reversals, and positioned faults) that feed `l60_store.py`'s automatic away-mode no-go avoidance layer.
@@ -10,7 +10,7 @@ On stock firmware, vendor `cloud_cli` (`debug_svc.recorder`) writes rolling ~4-h
 
 ## How `EVEREST_MODE=1` replaces `.ebag` without `cloud_cli`
 
-When vendor `cloud_cli` is replaced by `device/cloud_cli.stub`, no new `.ebag` files are written on the robot (saving RAM and flash wear). Instead, `bridge/l60_recorder.py` records each clean directly on the Home Assistant host from `everest-server`'s native IPC stream (`cmd=400` status/faults, `cmd=80` map-frame poses, `cmd=81` path resets):
+When vendor `cloud_cli` is replaced by `device/cloud_cli.stub`, no new `.ebag` files are written on the robot (saving RAM and flash wear). Instead, `eufy_l60_decloud/bridge/l60_recorder.py` records each clean directly on the Home Assistant host from `everest-server`'s native IPC stream (`cmd=400` status/faults, `cmd=80` map-frame poses, `cmd=81` path resets):
 
 1. Tracks clean start/end, mode, battery, distance, and full map-frame pose history.
 2. Maintains a stationary-dwell heartbeat while actively cleaning (excluding intentional owner pauses) so stalls are still caught even if the robot wedges and stops emitting pose updates.
@@ -44,5 +44,5 @@ Each record begins with a 16-byte little-endian header:
 
 Decode any archived `.ebag` manually with:
 ```sh
-python3 bridge/l60_bag.py /path/to/R000100.ebag --pretty -o out.json
+python3 eufy_l60_decloud/bridge/l60_bag.py /path/to/R000100.ebag --pretty -o out.json
 ```

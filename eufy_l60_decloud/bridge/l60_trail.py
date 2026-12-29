@@ -100,6 +100,9 @@ class Trail:
             return
         self.data["updated"] = round(time.time(), 3)
         # Atomic replacement: readers see either complete snapshot, never half JSON.
+        out_dir = os.path.dirname(self.output)
+        if out_dir:
+            os.makedirs(out_dir, exist_ok=True)
         temp = self.output + ".tmp"
         with open(temp, "w") as f:
             json.dump(self.data, f, separators=(",", ":"), allow_nan=False)

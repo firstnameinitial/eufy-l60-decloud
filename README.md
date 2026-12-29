@@ -30,7 +30,7 @@ Replaces vendor `/oem/bin/systemApp` (7.3 MB) and `/oem/bin/cloud_cli` (3.1 MB) 
                                   ▼
                        Home Assistant Host (Python 3, stdlib only)
   ┌──────────────────────────────────────────────────────────────────────┐
-  │ bridge/l60_bridge.py (EVEREST_MODE=1 default; Tuya fallback = 0)     │
+  │ eufy_l60_decloud/bridge/l60_bridge.py (HA App or standalone)         │
   │   ├── everest_proto.py  (CMsgHead + DevAppMessages codec & faults)   │
   │   ├── l60_recorder.py   (native clean logs -> l60_bag.py pipeline)   │
   │   ├── l60_store.py      (fault journal, canonical no-go, failsafe)   │
@@ -57,14 +57,16 @@ Replaces vendor `/oem/bin/systemApp` (7.3 MB) and `/oem/bin/cloud_cli` (3.1 MB) 
 | `device/cloud_cli.stub` | Minimal sleep stub for `/oem/bin/cloud_cli` so vendor `Monitor` does not crash-loop it. |
 | `device/watchman.sh` | On-device Wi-Fi protection and `:6000` listener self-heal (no active `:6000` probes). |
 | `device/decloud.sh` | Optional route-layer WAN blackhole + local gateway NTP sync. |
-| `bridge/l60_bridge.py` | Main daemon (`EVEREST_MODE=1` default; legacy Tuya `:6668` optional via `EVEREST_MODE=0`). |
-| `bridge/everest_proto.py` | `CMsgHead` framing, `DevAppMessages` protobuf codec, and `everest-server` fault translation. |
-| `bridge/l60_recorder.py` | Native clean session recorder feeding `l60_bag.py --pipeline` (replaces `.ebag` files). |
-| `bridge/l60_bag.py` | Historical `.ebag` decoder + unified clean-history and struggle-hotspot clustering pipeline. |
-| `bridge/l60_store.py` | Persistent fault journal, canonical no-go store (home/away profiles), and off-dock failsafe. |
-| `bridge/l60_trail.py` | Atomic live map-frame trail writer (`vac_trail.json`). |
-| `bridge/l60_map_refresh.py` | Floor-plan & room renderer from `everest-server` files (`scheme_data.info1`, `.plan`). |
-| `bridge/config.example.env` | Configuration template. |
+| `repository.yaml` | Home Assistant App (Add-on) repository manifest. |
+| `eufy_l60_decloud/` | Home Assistant App wrapper (`config.yaml`, `build.yaml`, `Dockerfile`, `run.sh`, `DOCS.md`). |
+| `eufy_l60_decloud/bridge/l60_bridge.py` | Main daemon (`EVEREST_MODE=1` default; legacy Tuya `:6668` optional via `EVEREST_MODE=0`). |
+| `eufy_l60_decloud/bridge/everest_proto.py` | `CMsgHead` framing, `DevAppMessages` protobuf / binary pose codec, and fault translation. |
+| `eufy_l60_decloud/bridge/l60_recorder.py` | Native clean session recorder feeding `l60_bag.py --pipeline` (replaces `.ebag` files). |
+| `eufy_l60_decloud/bridge/l60_bag.py` | Historical `.ebag` decoder + unified clean-history and struggle-hotspot clustering pipeline. |
+| `eufy_l60_decloud/bridge/l60_store.py` | Persistent fault journal, canonical no-go store (home/away profiles), and off-dock failsafe. |
+| `eufy_l60_decloud/bridge/l60_trail.py` | Atomic live map-frame trail writer (`vac_trail.json`). |
+| `eufy_l60_decloud/bridge/l60_map_refresh.py` | Floor-plan & room renderer from `everest-server` files (`scheme_data.info1`, `.plan`). |
+| `eufy_l60_decloud/bridge/config.example.env` | Standalone configuration template. |
 | `card/l60-map-card.js` | Self-contained Lovelace card (rooms, zone/spot clean, no-go editor, live trail, hotspots). |
 | `docs/ROOTING.md` | Prerequisites, vendor overlay flags (`/userdata/{adb_mode,sys_debug_mode}`), and rollback. |
 | `docs/EVEREST_PROTOCOL.md` | Native `/tmp/everest_sock` wire framing, command IDs, protobuf fields, and fault table. |
@@ -95,10 +97,19 @@ sync && reboot
 Install `device/watchman.sh` and `device/decloud.sh` in `/userdata/` and hook them from `/oem/sdk/insmod.sh`.
 
 ### 3. Run the Home Assistant bridge
+
+**Option A — Home Assistant App / Add-on (Recommended for HAOS):**
+1. In Home Assistant, go to **Settings → Apps (Add-ons) → App Store → ⋮ → Repositories** and add:
+   ```
+   https://github.com/firstnameinitial/eufy-l60-decloud
+   ```
+2. Install **Eufy L60 Decloud**, set `l60_host` to your vacuum's LAN IP (Mosquitto is auto-discovered), and start the App.
+
+**Option B — Standalone Python (HA Core / Container / Linux host):**
 The bridge uses Python 3 standard library only (no pip packages required):
 ```sh
 mkdir -p /config/l60 /config/www/l60 /share/l60/vac_bags
-cp bridge/* /config/l60/
+cp eufy_l60_decloud/bridge/* /config/l60/
 cp /config/l60/config.example.env /config/l60/config.env
 # Edit /config/l60/config.env: set L60_HOST, MQTT_*, L60_PW
 sh /config/l60/l60_supervisor.sh &
@@ -121,7 +132,7 @@ Compiles `everest_relay` on the host (if a C compiler is present), runs an end-t
 
 - **Network exposure:** `everest_relay` (`:6669`), `everest-server`'s MRPT telemetry port (`:6000`), and the optional live-lidar WebSocket (`:8774`, set `WS_TOKEN` in `config.env`) have no TLS and are intended for a trusted LAN / IoT VLAN only.
 - **Watchman ping check:** `device/watchman.sh` pings the default gateway every 60 s and reboots after 15 consecutive failures; ensure your router answers ICMP echo on the vacuum's subnet (or set `WATCHMAN_GW` to a host that does).
-- **SSH helpers:** `bridge/l60_ssh.py` and `bridge/l60_scp.py` disable strict host-key checking for the robot's legacy OpenSSH server; keep the robot on a trusted management/IoT segment.
+- **SSH helpers:** `eufy_l60_decloud/bridge/l60_ssh.py` and `l60_scp.py` disable strict host-key checking for the robot's legacy OpenSSH server; keep the robot on a trusted management/IoT segment.
 - **Home Assistant `/local/` files:** rendered floor plans, trails, clean history, and home/away no-go profiles are written to `WWW_DIR` (`/config/www/l60`, served under `/local/l60/` without authentication). Keep this in mind if your Home Assistant instance is exposed to the internet.
 - Room-table edits (`merge` / `divide` / `rename` via Tuya DP170) are only wired for `EVEREST_MODE=0`; normal day-to-day cleaning, room selection, zones, no-go zones, fan, BoostIQ, volume, locate, consumables, live trails, and auto-avoid hotspots all run natively in `EVEREST_MODE=1`.
 

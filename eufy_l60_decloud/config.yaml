@@ -1,0 +1,61 @@
+name: "Eufy L60 Decloud"
+version: "1.1.0"
+slug: "eufy_l60_decloud"
+description: "Fully local bridge for a rooted Eufy RoboVac L60 (everest_relay :6669, MQTT discovery, live trails, auto-avoid hotspots)"
+url: "https://github.com/firstnameinitial/eufy-l60-decloud"
+arch:
+  - aarch64
+  - amd64
+  - armhf
+  - armv7
+  - i386
+init: false
+startup: services
+boot: auto
+services:
+  - mqtt:want
+map:
+  - homeassistant_config:rw
+  - share:rw
+ports:
+  8774/tcp: 8774
+ports_description:
+  8774/tcp: "Live lidar WebSocket (optional)"
+options:
+  l60_host: ""
+  everest_mode: true
+  everest_port: 6669
+  mrpt_port: 6000
+  www_subdir: "l60"
+  bags_subdir: "l60/vac_bags"
+  mqtt_prefix: "l60"
+  mqtt_host: ""
+  mqtt_port: 1883
+  mqtt_user: ""
+  mqtt_pass: ""
+  ws_token: ""
+  l60_pw: ""
+  l60_dev_id: ""
+  l60_local_key: ""
+  failsafe_idle_min: 60
+  failsafe_low_batt: 20
+  start_timeout_s: 45
+schema:
+  l60_host: str
+  everest_mode: bool
+  everest_port: port
+  mrpt_port: port
+  www_subdir: str
+  bags_subdir: str
+  mqtt_prefix: str
+  mqtt_host: str?
+  mqtt_port: port?
+  mqtt_user: str?
+  mqtt_pass: password?
+  ws_token: password?
+  l60_pw: password?
+  l60_dev_id: str?
+  l60_local_key: password?
+  failsafe_idle_min: int(0,1440)
+  failsafe_low_batt: int(0,100)
+  start_timeout_s: int(10,300)

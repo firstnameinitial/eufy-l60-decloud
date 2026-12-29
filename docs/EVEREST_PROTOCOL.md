@@ -30,13 +30,13 @@ Payloads are `DevAppMessages` protobuf messages (no extra length prefix inside `
 | Cmd | Direction | Protobuf / Payload | Role |
 |---|---|---|---|
 | `0` | Bridge ↔ Relay | `len=0` → `uint32 connected` | Relay-local health check (not forwarded to `everest-server`). |
-| `1` / `2` | Bridge → Everest | `DeviceCleanCtrl` | Normal clean control: `CleanType` `0`=stop/idle, `1`=auto, `2`=edge, `3`=spot, `4`=dock; `CtrlValue` `0`=stop, `1`=start, `2`=pause, `3`=resume. |
+| `1` / `2` | Bridge → Everest | `DeviceCleanCtrl` | Normal clean control: `CleanType` `0`=stop/idle, `1`=auto, `2`=edge, `3`=spot, `4`=dock; `CtrlValue` `0`=stop, `1`=start/resume, `2`=pause. |
 | `3` / `4` | Bridge → Everest | `DeviceCleanCtrl` | Remote joystick control. |
-| `5` / `6` | Bridge → Everest | `DeviceCleanCtrl` | Rich clean control: `CleanType` `0`=idle, `6`=zone/area, `7`=selected rooms (`RoomIds=[dp_id+9]`); `CtrlValue` `1`=start, `2`=pause, `3`=resume. |
+| `5` / `6` | Bridge → Everest | `DeviceCleanCtrl` | Rich clean control: `CleanType` `0`=idle, `6`=zone/area, `7`=selected rooms (`RoomIds=[dp_id+9]`); `CtrlValue` `1`=start/resume, `2`=pause. |
 | `72` / `73` | Bridge → Everest | `DeviceSetAreas` | Full replace of virtual walls (`type=1`, 2 pts) and forbidden no-go boxes (`type=2`, 4 pts), coordinates in map-frame metres (`float`). Empty `areas` clears all zones. |
 | `74` / `75` | Bridge → Everest | `DeviceSetAreas` | Set zone-clean rectangle(s) (`map_id=0`, `type=0`, 4 corners in map metres). Follow with `cmd=5` (`CleanType=6, CtrlValue=1`). |
 | `78` / `79` | Everest → Bridge | Compressed map | Global / memory map notifications. |
-| `80` | Everest → Bridge | `DeviceHistoryPoseInfo` | Native **map-frame** pose stream (`1:pose_id`, `2:repeated DevicePoseDataInfo{1:x, 2:y, 3:phi}` in metres/radians). |
+| `80` | Everest → Bridge | 21-byte binary `<IIBfff` | Native **map-frame** pose stream: `map_id:u32`, `pose_id:u32`, `kind:u8`, `x:f32` (m), `y:f32` (m), `phi:f32` (rad). |
 | `81` | Everest → Bridge | Empty | Path reset notification (start of new track). |
 | `82` | Everest → Bridge | Clean result | Clean completion summary. |
 | `200` / `201` | Bridge → Everest | `DeviceCleanConfig` | User settings: `1:RepeatClean`, `3:CarpetTurbo`, `25:BlowerLevel` (`0`=Quiet, `1`=Standard, `2`=Turbo, `3`=Max), `29:Volume` (`0..100`). |
@@ -51,4 +51,5 @@ Payloads are `DevAppMessages` protobuf messages (no extra length prefix inside `
 - **ChargeState (field 5):** `1` = on dock / charging.
 - **Voltage (field 54):** millivolts (`16500` → `16.50 V`).
 - **Temperature (field 55):** millidegrees Celsius (`25000` → `25.0 °C`).
-- **FaultCode (field 7):** `2100..2199` (except `2103`) are operational status codes (`2104` returning, `2105` charged, `2108` relocating, `2110` starting). Real fault codes (`500..3000` plus `2103`) map to standard Eufy error/prompt codes in `bridge/everest_proto.py` (`EVEREST_FAULT_TO_EUFY`).
+- **WorkingMode (field 3):** `0` = idle/docked, `5` = returning (`CAppGoChargeState`), `30`/`31` = zone clean / paused (`CAppLocalCleanState`), `36`/`37` = global auto clean / paused (`CAppMoppingState`), `25`/`26` = room clean / paused.
+- **FaultCode (field 7):** `2100..2199` are operational status codes (`2103` charging, `2104` returning, `2105` charged, `2108` relocating, `2110` starting). Real fault codes (`500..3000` outside `21xx`) map to standard Eufy error/prompt codes in `eufy_l60_decloud/bridge/everest_proto.py` (`EVEREST_FAULT_TO_EUFY`).

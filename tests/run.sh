@@ -4,16 +4,18 @@ set -eu
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 PY=${PYTHON:-python3}
 
+BRIDGE="$ROOT/eufy_l60_decloud/bridge"
+
 echo "=== 1. Python codec, store, recorder, and bridge selftests ==="
-PYTHONPATH="$ROOT/bridge" "$PY" "$ROOT/bridge/everest_proto.py"
-PYTHONPATH="$ROOT/bridge" "$PY" "$ROOT/bridge/l60_store.py"
-PYTHONPATH="$ROOT/bridge" "$PY" "$ROOT/bridge/l60_recorder.py"
-PYTHONPATH="$ROOT/bridge" "$PY" "$ROOT/bridge/l60_bridge.py" --selftest
+PYTHONPATH="$BRIDGE" "$PY" "$BRIDGE/everest_proto.py"
+PYTHONPATH="$BRIDGE" "$PY" "$BRIDGE/l60_store.py"
+PYTHONPATH="$BRIDGE" "$PY" "$BRIDGE/l60_recorder.py"
+PYTHONPATH="$BRIDGE" "$PY" "$BRIDGE/l60_bridge.py" --selftest
 
 echo "=== 2. Host build + loopback test for everest_relay.c ==="
 if command -v cc >/dev/null 2>&1; then
     make -C "$ROOT/device" host
-    PYTHONPATH="$ROOT/bridge" "$PY" - "$ROOT/device/everest_relay.host" << 'PY'
+    PYTHONPATH="$BRIDGE" "$PY" - "$ROOT/device/everest_relay.host" << 'PY'
 import os, socket, struct, subprocess, sys, tempfile, time
 import everest_proto as EP
 

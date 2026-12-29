@@ -191,7 +191,7 @@ MODE_CTRL = {"start": "BBoCCAE=", "pause": "AggN", "resume": "AggO",
              "dock": "AggG", "spot": "BggDMgIIAQ==", "fast_map": "AggJ"}
 FAN_LEVELS = ("Quiet", "Standard", "Turbo", "Max")
 # Commands that make the vac MOVE: never queued while it is offline, never fired late.
-MOTION = ("start", "pause", "resume", "dock", "spot", "fast_map", "room_clean", "goto", "zone_clean")
+MOTION = ("start", "pause", "resume", "stop", "dock", "spot", "fast_map", "room_clean", "goto", "zone_clean")
 # Commands that must undock the vac when sent on the dock; staying docked past START_TIMEOUT_S raises a fault.
 START_CMDS = ("start", "room_clean", "zone_clean", "goto", "spot")
 
@@ -868,9 +868,9 @@ class TuyaSide:
                             ref = str(spec.get("req", "")) or str(int(time.time() * 1000))
 
                             def _refresh_after_edit(ref=ref, op=op):
-                                d = os.environ.get("L60_DIR", "/config/l60")
+                                d = os.environ.get("L60_DIR", HERE)
                                 try:
-                                    r = subprocess.run([sys.executable, os.path.join(d, "l60_map_refresh.py"),
+                                    r = subprocess.run([sys.executable, os.path.join(HERE, "l60_map_refresh.py"),
                                                         "--wait-change", "90", "--edit-ref", ref, "--edit-op", op, "--v3"],
                                                        env=dict(os.environ, L60_DIR=d), timeout=180,
                                                        capture_output=True, text=True)
@@ -1036,8 +1036,8 @@ class TuyaSide:
         # grid (/tmp/l60_last_grid.pkl, written above) is only the fallback if that pull fails.
         try:
             time.sleep(3)
-            d = os.environ.get("L60_DIR", "/config/l60")
-            subprocess.run([sys.executable, os.path.join(d, "l60_map_refresh.py"), "--v3"],   # v3 vector floor-plan renderer
+            d = os.environ.get("L60_DIR", HERE)
+            subprocess.run([sys.executable, os.path.join(HERE, "l60_map_refresh.py"), "--v3"],   # v3 vector floor-plan renderer
                            env=dict(os.environ, L60_DIR=d), timeout=90, capture_output=True)
             self.mqtt.publish("map_edit/refreshed", str(int(time.time())), retain=False)
             log("map_edit: vacuum_map refreshed")
@@ -1231,6 +1231,7 @@ class EverestSide:
         self._last_pub = {}
         self._last_clean = ("normal", 1)  # ("normal",1=auto|3=spot|4=dock) or ("rich",6=zone|7=rooms)
         self._last_wmode = 0
+        self._last_state = "idle"
 
     def _next_seq(self):
         self._seq = (self._seq + 1) & 0x7FFFFFFF
@@ -1378,18 +1379,19 @@ class EverestSide:
                 "src": "everest",
             }, retain=True)
         elif cmd in (EP.CMD_NORMAL_CLEAN_RSP, EP.CMD_RICH_CLEAN_RSP, EP.CMD_SET_AREA_RSP,
-                     EP.CMD_SET_VIRWALL_RSP, EP.CMD_SET_USER_CFG_RSP):
+                     EP.CMD_SET_VIRWALL_RSP, EP.CMD_SET_USER_CFG_RSP, EP.CMD_SEEK_LOC_RSP):
             log("everest: rsp cmd=%d seq=%d len=%d" % (cmd, seq, len(body)))
 
     def _handle_work_status(self, sock, ws):
         now = time.time()
         self._everest_up = True
         self._last_wmode = ws["working_mode"]
+        self._last_state = ws["state"]
         if ws["working_mode"] in (30, 31):
             self._last_clean = ("rich", 6)
         elif ws["working_mode"] in (25, 26):
             self._last_clean = ("rich", 7)
-        elif ws["working_mode"] in (1, 4, 20, 21):
+        elif ws["working_mode"] in (1, 4, 20, 21, 36, 37):
             self._last_clean = ("normal", 1)
         elif ws["working_mode"] == 6:
             self._last_clean = ("normal", 3)
@@ -1476,24 +1478,32 @@ class EverestSide:
     def _handle_poses(self, pts):
         with STATE.lock:
             dk = STATE.docked
+        active_move = self._last_state in ("cleaning", "returning", "spot", "manual")
         now = time.time()
         last_wire = None
+        was_empty = self.trail is not None and len(self.trail.data.get("path", [])) == 0
         for p in pts:
             x, y, phi = p["x"], p["y"], p["phi"]
-            if dk and abs(x) < 1e-4 and abs(y) < 1e-4:
+            if dk and not active_move and abs(x) < 1e-4 and abs(y) < 1e-4:
                 continue
+            off_dock = (not dk) or active_move
             last_wire = {"type": "pose", "src": "lio",
                          "x": round(x, 4), "y": round(y, 4), "yaw": round(phi, 5),
                          "frame": "everest-map"}
-            if dk:
+            if not off_dock:
                 last_wire["docked"] = True
-            if self.trail is not None and not dk:
-                self.trail.add_pose(now, x, y)
-            if self.recorder is not None and not dk:
+            if self.trail is not None and off_dock:
+                self.trail.add_pose(now, x, y, state=self._last_state)
+            if self.recorder is not None and off_dock:
                 try:
                     self.recorder.on_pose(now, x, y, phi)
                 except Exception as e:  # noqa: BLE001
                     log("everest: recorder pose failed: %s" % e)
+        if was_empty and self.trail is not None and self.trail.data.get("path"):
+            try:
+                self.trail.flush(force=True)
+            except Exception as e:  # noqa: BLE001
+                log("everest: trail flush failed: %s" % e)
         if last_wire is not None:
             with STATE.lock:
                 STATE.pose = last_wire
@@ -1524,13 +1534,18 @@ class EverestSide:
             self._last_pub.pop("error", None)
             self.mqtt.publish("error", {"error": "EXCEPTION_NONE", "all": ["EXCEPTION_NONE"]}, retain=True)
 
+    def _is_paused(self):
+        return self._last_state == "paused" or self._last_wmode in (4, 8, 9, 21, 26, 31, 35, 37, 49)
+
     def _pause_resume_target(self):
         wm = self._last_wmode
         if wm in (30, 31):
             return EP.CMD_RICH_CLEAN_REQ, 6
         if wm in (25, 26):
             return EP.CMD_RICH_CLEAN_REQ, 7
-        if wm in (5, 10, 11, 33, 36):
+        if wm in (1, 4, 20, 21, 36, 37):
+            return EP.CMD_NORMAL_CLEAN_REQ, 1
+        if wm in (5, 10, 11, 33):
             return EP.CMD_NORMAL_CLEAN_REQ, 4
         if wm == 6:
             return EP.CMD_NORMAL_CLEAN_REQ, 3
@@ -1539,10 +1554,17 @@ class EverestSide:
 
     def _exec(self, sock, action, payload):
         if action == "start":
-            self._last_clean = ("normal", 1)
-            self._send(sock, EP.CMD_NORMAL_CLEAN_REQ, EP.encode_clean_ctrl(1, 1))
-            self._arm_start_watch("start")
-            log("everest: start auto clean")
+            if self._is_paused():
+                # Map/home cards send l60/cmd/start while paused to resume the active job.
+                # In everest-server, ctrl_value=1 resumes the matching clean_type (ctrl_value=2 pauses).
+                cmd_id, ctype = self._pause_resume_target()
+                self._send(sock, cmd_id, EP.encode_clean_ctrl(ctype, 1))
+                log("everest: resume via start (cmd=%d type=%d)" % (cmd_id, ctype))
+            else:
+                self._last_clean = ("normal", 1)
+                self._send(sock, EP.CMD_NORMAL_CLEAN_REQ, EP.encode_clean_ctrl(1, 1))
+                self._arm_start_watch("start")
+                log("everest: start auto clean")
         elif action == "pause":
             cmd_id, ctype = self._pause_resume_target()
             self._send(sock, cmd_id, EP.encode_clean_ctrl(ctype, 2))
@@ -1550,8 +1572,12 @@ class EverestSide:
             log("everest: pause (cmd=%d type=%d)" % (cmd_id, ctype))
         elif action == "resume":
             cmd_id, ctype = self._pause_resume_target()
-            self._send(sock, cmd_id, EP.encode_clean_ctrl(ctype, 3))
+            self._send(sock, cmd_id, EP.encode_clean_ctrl(ctype, 1))
             log("everest: resume (cmd=%d type=%d)" % (cmd_id, ctype))
+        elif action == "stop":
+            self._send(sock, EP.CMD_NORMAL_CLEAN_REQ, EP.encode_clean_ctrl(0, 0))
+            self._clear_start_watch(clear_err=False)
+            log("everest: stop (idle)")
         elif action == "dock":
             self._last_clean = ("normal", 4)
             self._send(sock, EP.CMD_NORMAL_CLEAN_REQ, EP.encode_clean_ctrl(4, 1))
@@ -1736,7 +1762,7 @@ class EverestSide:
         return False
 
     def handle_command(self, action, payload):
-        known = ("locate", "boostiq", "volume", "fan", "start", "pause", "resume", "dock", "spot",
+        known = ("locate", "boostiq", "volume", "fan", "start", "pause", "resume", "stop", "dock", "spot",
                  "room_clean", "goto", "zone_clean", "decloud_tuya",
                  "nogo_add", "nogo_remove", "nogo_clear", "nogo_sync", "fault_dismiss", "failsafe",
                  "nogo_profile", "hotspot_avoid", "hotspot_add", "hotspot_remove", "hotspot_quad")
