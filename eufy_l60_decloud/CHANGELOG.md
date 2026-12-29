@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.1
+
+- Added automatic one-time migration of standalone `/config/l60/*.json` state files into `/data`.
+- Added startup `l60_bag.py --pipeline` backfill and 30-minute `l60_map_refresh.py --v3` background refresh (when `l60_pw` is configured) inside the App.
+
 ## 1.1.0
 
 - Packaged the bridge as a Home Assistant App (Add-on) repository with automatic Mosquitto service discovery and persistent `/data` storage.

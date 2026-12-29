@@ -41,6 +41,16 @@ WWW_DIR="/homeassistant/www/${WWW_SUBDIR#/}"
 BAGS_DIR="/share/${BAGS_SUBDIR#/}"
 mkdir -p /data "${WWW_DIR}" "${BAGS_DIR}"
 
+# One-time migration from standalone /config/l60 state files if /data is fresh
+if [ ! -f /data/nogo.json ] && [ -d /homeassistant/l60 ]; then
+    for f in faults.json nogo.json link.json manual_hotspots.json; do
+        if [ -f "/homeassistant/l60/${f}" ] && [ ! -f "/data/${f}" ]; then
+            cp "/homeassistant/l60/${f}" "/data/${f}"
+            bashio::log.info "Migrated ${f} from /config/l60 into /data"
+        fi
+    done
+fi
+
 export L60_DIR="/data"
 export L60_HOST
 export EVEREST_MODE
@@ -62,6 +72,19 @@ export FAILSAFE_IDLE_MIN="$(bashio::config 'failsafe_idle_min')"
 export FAILSAFE_LOW_BATT="$(bashio::config 'failsafe_low_batt')"
 export START_TIMEOUT_S="$(bashio::config 'start_timeout_s')"
 export PYTHONUNBUFFERED="1"
+
+# Startup backfill + periodic floor-plan refresh (when L60_PW is configured)
+(
+    python3 /app/bridge/l60_bag.py --pipeline --bags "${BAGS_DIR}" --www "${WWW_DIR}" --l60 /data || true
+    if [ -n "${L60_PW}" ]; then
+        while true; do
+            sleep 1800
+            if grep -q '"offline_since":null' /data/link.json 2>/dev/null || [ ! -f /data/link.json ]; then
+                python3 /app/bridge/l60_map_refresh.py --v3 || true
+            fi
+        done
+    fi
+) &
 
 bashio::log.info "Starting Eufy L60 Decloud bridge (host=${L60_HOST}, everest_mode=${EVEREST_MODE}, www=${WWW_DIR})"
 exec python3 -u /app/bridge/l60_bridge.py
