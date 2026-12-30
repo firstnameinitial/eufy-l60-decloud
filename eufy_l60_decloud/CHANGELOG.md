@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.4
+
+- Fixed `/userdata` filling up with `everest-server` logs. The vendor `systemApp`, which `everest_relay` replaces, also deleted old logs. `device/watchman.sh` now does this: every 60 s it deletes the oldest closed logs while less than 20 MB is free. A full `/userdata` can truncate config files (volume returns to 80, consumable counters go to 0) and was followed by audible restarts at night.
+- **Manual step:** updating the App does not update the vacuum. Copy the new `device/watchman.sh` to `/userdata/watchman.sh` (`chmod 755`) and reboot the vacuum.
+
 ## 1.1.3
 
 - Stop any active/paused clean before starting a new `zone_clean`, `goto`, `room_clean`, or `spot` command so `everest-server` enters the new target instead of resuming the previous paused zone.

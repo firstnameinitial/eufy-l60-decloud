@@ -40,6 +40,26 @@ rotate_log() {
     fi
 }
 
+# 2026-12-30: vendor systemApp used to compress/delete old logs and keep 15 MB free.
+# everest_relay replaced it, so do it here: a full /userdata zeroes config files
+# (volume falls back to 80) and breaks everest-server's silent nightly self-restart.
+# Only closed logs match; everest's open log ends in .temp.
+MINFREE_KB=20480
+prune_logs() {
+    n=0
+    while [ "$n" -lt 200 ]; do
+        free=$(df -k /userdata 2>/dev/null | awk 'NR>1{print $(NF-2)}' | tail -n 1)
+        case "$free" in ''|*[!0-9]*) return ;; esac
+        [ "$free" -ge "$MINFREE_KB" ] && break
+        old=$(ls -tr /userdata/log/*_logfile.txt /userdata/log/*client_file.log /userdata/log/*_watchdog.txt 2>/dev/null | head -n 1)
+        [ -n "$old" ] || break
+        rm -f "$old" || break
+        sync
+        n=$((n + 1))
+    done
+    [ "$n" -gt 0 ] && log "pruned $n old log file(s), ${free} KB free"
+}
+
 wifi_connected() {
     wpa_cli -i "$IFACE" status 2>/dev/null | grep -q 'wpa_state=COMPLETED'
 }
@@ -79,6 +99,7 @@ log "watchman started (pid $$)"
 
 while true; do
     rotate_log
+    prune_logs
     [ -z "$GW" ] && GW=$(ip route 2>/dev/null | awk '/^default/{print $3; exit}')
 
     # 1. Protect wpa_supplicant.conf

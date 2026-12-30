@@ -55,7 +55,7 @@ Replaces vendor `/oem/bin/systemApp` (7.3 MB) and `/oem/bin/cloud_cli` (3.1 MB) 
 | `device/everest_relay.c` | Static ARMv7 C relay (`/tmp/everest_sock` ↔ TCP `:6669`), frame cache, `cmd=401` heartbeat. |
 | `device/Makefile` | Host and static ARMv7 cross-compilation targets (`make docker-arm` needs only Docker). |
 | `device/cloud_cli.stub` | Minimal sleep stub for `/oem/bin/cloud_cli` so vendor `Monitor` does not crash-loop it. |
-| `device/watchman.sh` | On-device Wi-Fi protection and `:6000` listener self-heal (no active `:6000` probes). |
+| `device/watchman.sh` | On-device Wi-Fi protection, log pruning (keeps 20 MB free on `/userdata`), and `:6000` listener self-heal (no active `:6000` probes). |
 | `device/decloud.sh` | Optional route-layer WAN blackhole + local gateway NTP sync. |
 | `repository.yaml` | Home Assistant App (Add-on) repository manifest. |
 | `eufy_l60_decloud/` | Home Assistant App wrapper (`config.yaml`, `build.yaml`, `Dockerfile`, `run.sh`, `DOCS.md`). |
