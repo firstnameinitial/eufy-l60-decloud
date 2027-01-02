@@ -1153,12 +1153,13 @@ class L60VacuumCard extends HTMLElement {
 
   _away() { return this._nogo?.profile === "away" && Array.isArray(this._nogo.away_zones); }
 
-  // On the dock: the dock's place. Otherwise the last point of its track.
+  // On the dock: the dock's place. Otherwise the last point of its track. A clean starts with an empty
+  // track until the vacuum has found its position (about 20 s), so until then use the last known place.
   _position() {
     const vs = this._state(), a = this._st(E.failsafe)?.attributes?.pose, p = this._trail.path?.at(-1);
     if (vs === "offline") return null;
-    if (vs === "docked") return Array.isArray(a) ? { x: a[0] * 1000, y: a[1] * 1000 } : null;
-    return p ? { x: p[1] * 1000, y: p[2] * 1000 } : null;
+    if (p && vs !== "docked") return { x: p[1] * 1000, y: p[2] * 1000 };
+    return Array.isArray(a) ? { x: a[0] * 1000, y: a[1] * 1000 } : null;
   }
 
   _problem() {

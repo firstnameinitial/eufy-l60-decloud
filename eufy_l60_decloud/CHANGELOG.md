@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.5
+
+- Fixed room cleaning, which never started in Everest mode. The bridge sent `cmd=5` `CleanType=7`, which `everest-server` treats as "drive to a point" and drops without a reply when it carries room IDs. Rooms now use `cmd=1` `CleanType=9` with `RoomIds`.
+- Room cleans are labelled `rooms` instead of `auto` in the clean history.
+- Map card: the vacuum marker no longer disappears for about 20 s at the start of a clean. It stays at the last known place (the dock) until the first live position arrives.
+
 ## 1.1.4
 
 - Fixed `/userdata` filling up with `everest-server` logs. The vendor `systemApp`, which `everest_relay` replaces, also deleted old logs. `device/watchman.sh` now does this: every 60 s it deletes the oldest closed logs while less than 20 MB is free. A full `/userdata` can truncate config files (volume returns to 80, consumable counters go to 0) and was followed by audible restarts at night.

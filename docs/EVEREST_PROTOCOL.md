@@ -30,9 +30,9 @@ Payloads are `DevAppMessages` protobuf messages (no extra length prefix inside `
 | Cmd | Direction | Protobuf / Payload | Role |
 |---|---|---|---|
 | `0` | Bridge ↔ Relay | `len=0` → `uint32 connected` | Relay-local health check (not forwarded to `everest-server`). |
-| `1` / `2` | Bridge → Everest | `DeviceCleanCtrl` | Normal clean control: `CleanType` `0`=stop/idle, `1`=auto, `2`=edge, `3`=spot, `4`=dock; `CtrlValue` `0`=stop, `1`=start/resume, `2`=pause. |
+| `1` / `2` | Bridge → Everest | `DeviceCleanCtrl` | Normal clean control: `CleanType` `0`=stop/idle, `1`=auto, `2`=edge, `3`=spot, `4`=dock, `9`=selected rooms (`RoomIds=[dp_id+9]`, runs as `WorkingMode` `36`/`37`); `CtrlValue` `0`=stop, `1`=start/resume, `2`=pause. |
 | `3` / `4` | Bridge → Everest | `DeviceCleanCtrl` | Remote joystick control. |
-| `5` / `6` | Bridge → Everest | `DeviceCleanCtrl` | Rich clean control: `CleanType` `0`=idle, `6`=zone/area, `7`=selected rooms (`RoomIds=[dp_id+9]`); `CtrlValue` `1`=start/resume, `2`=pause. |
+| `5` / `6` | Bridge → Everest | `DeviceCleanCtrl` | Rich clean control: `CleanType` `0`=idle, `6`=zone/area, `7`=drive to a point (`handleMapIDSetNavigationTargetReq`; **not** rooms: with `RoomIds` it is dropped without a reply); `CtrlValue` `1`=start/resume, `2`=pause. |
 | `72` / `73` | Bridge → Everest | `DeviceSetAreas` | Full replace of virtual walls (`type=1`, 2 pts) and forbidden no-go boxes (`type=2`, 4 pts), coordinates in map-frame metres (`float`). Empty `areas` clears all zones. |
 | `74` / `75` | Bridge → Everest | `DeviceSetAreas` | Set zone-clean rectangle(s) (`map_id=0`, `type=0`, 4 corners in map metres). Follow with `cmd=5` (`CleanType=6, CtrlValue=1`). |
 | `78` / `79` | Everest → Bridge | Compressed map | Global / memory map notifications. |

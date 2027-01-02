@@ -1562,6 +1562,8 @@ class EverestSide:
                 log("everest: resume via start (cmd=%d type=%d)" % (cmd_id, ctype))
             else:
                 self._last_clean = ("normal", 1)
+                if self.recorder is not None:
+                    self.recorder.expect_mode(None)
                 self._send(sock, EP.CMD_NORMAL_CLEAN_REQ, EP.encode_clean_ctrl(1, 1))
                 self._arm_start_watch("start")
                 log("everest: start auto clean")
@@ -1603,8 +1605,11 @@ class EverestSide:
                 self._send(sock, EP.CMD_NORMAL_CLEAN_REQ, EP.encode_clean_ctrl(0, 0))
                 time.sleep(0.5)
             ev_rooms = EP.dp_rooms_to_everest(rooms)
-            self._last_clean = ("rich", 7)
-            self._send(sock, EP.CMD_RICH_CLEAN_REQ, EP.encode_clean_ctrl(7, 1, room_ids=ev_rooms))
+            # Runs as WorkingMode 36/37 like an auto clean, so pause/resume go through cmd=1 type=1
+            self._last_clean = ("normal", 1)
+            if self.recorder is not None:
+                self.recorder.expect_mode("rooms")
+            self._send(sock, EP.CMD_NORMAL_CLEAN_REQ, EP.encode_room_clean(rooms))
             self._arm_start_watch("room_clean")
             log("everest: room_clean dp=%s -> everest=%s" % (rooms, ev_rooms))
         elif action in ("zone_clean", "goto"):

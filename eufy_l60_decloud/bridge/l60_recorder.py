@@ -49,6 +49,7 @@ class CleanRecorder:
         self._session = None
         self._last_pose = None       # (t, x, y, phi)
         self._last_fault = 0
+        self._expect = None          # (mode, time) named by the command that starts the next clean
 
     def _dock_xy(self):
         if self.dock_fn:
@@ -99,6 +100,16 @@ class CleanRecorder:
             if self._session is not None:
                 self._session["pen_break"] = True
 
+    def expect_mode(self, mode):
+        """Name the next clean. A room clean reports the same WorkingMode as an auto clean,
+        so only the command that started it can tell them apart. None forgets the hint."""
+        with self._lock:
+            self._expect = (mode, time.time()) if mode else None
+
+    def _start_mode(self, wmode):
+        mode, hint, self._expect = _clean_mode(wmode), self._expect, None
+        return hint[0] if mode == "auto" and hint and time.time() - hint[1] < 120 else mode
+
     def on_work_status(self, ts, ws):
         """Feed decoded cmd=400 DeviceMapIDWorkStatusInfo (every ~5 s)."""
         state = ws["state"]
@@ -123,7 +134,7 @@ class CleanRecorder:
                 dock = self._dock_xy()
                 s = {
                     "start": ts,
-                    "mode": _clean_mode(wmode),
+                    "mode": self._start_mode(wmode),
                     "dock": dock,
                     "home_at": None,
                     "fault_state": False,

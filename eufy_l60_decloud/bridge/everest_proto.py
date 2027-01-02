@@ -19,7 +19,7 @@ CMD_NORMAL_CLEAN_REQ   = 1     # DeviceCleanCtrl (type: 0=idle,1=auto,2=edge,3=s
 CMD_NORMAL_CLEAN_RSP   = 2
 CMD_REMOTE_CLEAN_REQ   = 3     # DeviceCleanCtrl (joystick)
 CMD_REMOTE_CLEAN_RSP   = 4
-CMD_RICH_CLEAN_REQ     = 5     # DeviceCleanCtrl (type: 0=idle,6=area/zone,7=rooms)
+CMD_RICH_CLEAN_REQ     = 5     # DeviceCleanCtrl (type: 0=idle,6=area/zone,7=drive to a point, NOT rooms)
 CMD_RICH_CLEAN_RSP     = 6
 CMD_START_ROOM_REQ     = 11    # DeviceChooseRoomClean
 CMD_START_ROOM_RSP     = 12
@@ -147,6 +147,10 @@ FAN_TO_BLOWER = {
     "Turbo": 2,
     "Max": 3,
 }
+
+# CleanType for cmd=1: clean only the rooms in RoomIds (handleStartSelectRoomCleanReq).
+# It runs in the same state as an auto clean (WorkingMode 36/37).
+CLEAN_TYPE_ROOMS = 9
 
 # Map/UI room IDs (1..N) -> everest-server internal room IDs (10..N+9)
 ROOM_ID_OFFSET = 9
@@ -495,6 +499,11 @@ def encode_virwalls(forbidden_zones=(), virtual_walls=(), map_id=1):
     return b
 
 
+def encode_room_clean(dp_rooms):
+    """cmd=1 payload that starts a clean of the given dashboard rooms only."""
+    return encode_clean_ctrl(CLEAN_TYPE_ROOMS, 1, room_ids=dp_rooms_to_everest(dp_rooms))
+
+
 def dp_rooms_to_everest(dp_rooms):
     """Convert dashboard DP room IDs (1..6) to everest internal room IDs (10..15)."""
     out = []
@@ -539,6 +548,7 @@ def _selftest():
     rc = encode_clean_ctrl(6, 1)
     assert rc == b"\x08\x06\x10\x01", rc.hex()
     assert dp_rooms_to_everest([1, 2, 6]) == [10, 11, 15]
+    assert encode_room_clean([3]) == b"\x08\x09\x10\x01\x28\x0c", encode_room_clean([3]).hex()
     print("everest_proto selftest OK")
 
 

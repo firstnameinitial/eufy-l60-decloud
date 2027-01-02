@@ -1,5 +1,5 @@
 name: "Eufy L60 Decloud"
-version: "1.1.4"
+version: "1.1.5"
 slug: "eufy_l60_decloud"
 description: "Fully local bridge for a rooted Eufy RoboVac L60 (everest_relay :6669, MQTT discovery, live trails, auto-avoid hotspots)"
 url: "https://github.com/firstnameinitial/eufy-l60-decloud"
